@@ -123,5 +123,77 @@ module rv32m_div #(
         end
     endgenerate
 
-    
+    // ---- Finalisation --------------------------------------------------------
+    // Radix-4 keeps p_reg[32] = 0, so the restore step is a no-op for it.
+    wire [32:0] p_restored = p_reg[32] ? (p_reg + {1'b0, d_reg}) : p_reg;
+    wire [31:0] rem_mag    = p_restored[31:0];
+    wire [31:0] quot_final = q_neg ? (~q_reg   + 32'd1) : q_reg;
+    wire [31:0] rem_final  = r_neg ? (~rem_mag + 32'd1) : rem_mag;
+
+    assign div_busy = ((state == S_IDLE) && start && !corner) ||
+                       (state == S_INIT) ||
+                       (state == S_CALC);
+    assign div_done = fast_done || (state == S_FINALIZE);
+
+    always @(*) begin
+        if (fast_done)
+            div_result = corner_val;
+        else if (state == S_FINALIZE)
+            div_result = is_rem ? rem_final : quot_final;
+        else
+            div_result = 32'd0;
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            state     <= S_IDLE;
+            a_reg     <= 32'd0;
+            b_reg     <= 32'd0;
+            d_reg     <= 32'd0;
+            p_reg     <= 33'd0;
+            q_reg     <= 32'd0;
+            count     <= 5'd0;
+            is_rem    <= 1'b0;
+            is_signed <= 1'b0;
+            q_neg     <= 1'b0;
+            r_neg     <= 1'b0;
+        end else begin
+            case (state)
+                S_IDLE: begin
+                    if (start && !corner) begin
+                        a_reg     <= rs1;
+                        b_reg     <= rs2;
+                        is_rem    <= start_rem;
+                        is_signed <= start_signed;
+                        state     <= S_INIT;
+                    end
+                end
+
+                S_INIT: begin
+                    d_reg <= (is_signed && b_reg[31]) ? (~b_reg + 32'd1) : b_reg;
+                    q_reg <= (is_signed && a_reg[31]) ? (~a_reg + 32'd1) : a_reg;
+                    p_reg <= 33'd0;
+                    q_neg <= is_signed && (a_reg[31] ^ b_reg[31]);
+                    r_neg <= is_signed &&  a_reg[31];
+                    count <= 5'd0;
+                    state <= S_CALC;
+                end
+
+                S_CALC: begin
+                    p_reg <= p_next;
+                    q_reg <= q_next;
+                    count <= count + 5'd1;
+                    if (count == LAST_ITER)
+                        state <= S_FINALIZE;
+                end
+
+                S_FINALIZE: begin
+                    state <= S_IDLE;
+                end
+
+                default: state <= S_IDLE;
+            endcase
+        end
+    end
+
 endmodule
