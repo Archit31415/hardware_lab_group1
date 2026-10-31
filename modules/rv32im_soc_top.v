@@ -9,6 +9,8 @@
 //                             ├─► data_bram_dp (port A) ◄── port B ── mac_accel
 //                             ├─► uart_ctrl  (uart_rx / uart_tx pins)
 //                             ├─► gpio_ctrl  (sw[15:0] / led[15:0])
+//                             ├─► seg7_ctrl  (8-digit 7-segment display)
+//                             ├─► ps2_kbd    (USB keyboard via the HID host)
 //                             ├─► perf_counters ◄── core perf events
 //                             └─► mac_accel registers
 //
@@ -22,6 +24,7 @@
 //   CLKS_PER_BIT : UART baud divider (868 = 115200 baud @ 100 MHz)
 //   IMEM_INIT    : $readmemh image for the instruction BRAM (program)
 //   DMEM_INIT    : optional $readmemh image for the data BRAM
+//   SEG7_REFRESH : 7-segment digit time = 2^SEG7_REFRESH cycles
 // ============================================================================
 `timescale 1ns / 1ps
 
@@ -30,14 +33,20 @@ module rv32im_soc_top #(
     parameter USE_BPRED    = 1,
     parameter CLKS_PER_BIT = 868,
     parameter IMEM_INIT    = "",
-    parameter DMEM_INIT    = ""
+    parameter DMEM_INIT    = "",
+    parameter SEG7_REFRESH = 17
 ) (
     input  wire        clk,        // 100 MHz
     input  wire        rst_n,      // CPU_RESETN (active low)
     input  wire        uart_rx,    // UART_TXD_IN  (from USB-UART bridge)
     output wire        uart_tx,    // UART_RXD_OUT (to USB-UART bridge)
     input  wire [15:0] sw,
-    output wire [15:0] led
+    output wire [15:0] led,
+    input  wire        ps2_clk,    // PS2_CLK  (USB HID host, pulled up)
+    input  wire        ps2_data,   // PS2_DATA (USB HID host, pulled up)
+    output wire [6:0]  seg,        // CA..CG, active low
+    output wire        dp,         // DP, active low
+    output wire [7:0]  an          // AN[7:0], active low
 );
 
     localparam AW = 12;            // 4096 words = 16 KiB per BRAM
@@ -127,6 +136,8 @@ module rv32im_soc_top #(
     // ------------------------------------------------------------------------
     wire [31:0] mmio_wdata;
     wire        uart_tx_we, uart_rx_re, gpio_led_we, perf_clear_we;
+    wire        seg7_lo_we, seg7_hi_we, kbd_re;
+    wire [31:0] seg7_lo_rdata, seg7_hi_rdata, kbd_data, kbd_status;
     wire        mac_ctrl_we, mac_a_base_we, mac_b_base_we, mac_len_we;
     wire [31:0] uart_status, uart_rx_data, gpio_led_rdata, gpio_sw_rdata;
     wire [31:0] perf_cycles, perf_instret, perf_branches, perf_mispreds;
@@ -155,6 +166,29 @@ module rv32im_soc_top #(
         .sw_rdata  (gpio_sw_rdata),
         .sw        (sw),
         .led       (led)
+    );
+
+    seg7_ctrl #(.REFRESH_BITS(SEG7_REFRESH)) u_seg7 (
+        .clk      (clk),
+        .reset    (reset),
+        .lo_we    (seg7_lo_we),
+        .hi_we    (seg7_hi_we),
+        .wdata    (mmio_wdata),
+        .lo_rdata (seg7_lo_rdata),
+        .hi_rdata (seg7_hi_rdata),
+        .seg      (seg),
+        .dp       (dp),
+        .an       (an)
+    );
+
+    ps2_kbd u_kbd (
+        .clk          (clk),
+        .reset        (reset),
+        .rd_pop       (kbd_re),
+        .data_rdata   (kbd_data),
+        .status_rdata (kbd_status),
+        .ps2_clk      (ps2_clk),
+        .ps2_data     (ps2_data)
     );
 
     perf_counters u_perf (
@@ -220,6 +254,13 @@ module rv32im_soc_top #(
         .gpio_led_we    (gpio_led_we),
         .gpio_led       (gpio_led_rdata),
         .gpio_sw        (gpio_sw_rdata),
+        .seg7_lo_we     (seg7_lo_we),
+        .seg7_hi_we     (seg7_hi_we),
+        .seg7_lo        (seg7_lo_rdata),
+        .seg7_hi        (seg7_hi_rdata),
+        .kbd_re         (kbd_re),
+        .kbd_data       (kbd_data),
+        .kbd_status     (kbd_status),
         .perf_clear_we  (perf_clear_we),
         .perf_cycles    (perf_cycles),
         .perf_instret   (perf_instret),

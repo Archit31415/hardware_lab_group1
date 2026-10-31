@@ -6,6 +6,8 @@
 //   0x1000_0000 - 0x1000_3FFF  Data BRAM (R/W, port A, byte enables)
 //   0x4000_0000 / 04 / 08      UART  TX_DATA (W) / STATUS (R) / RX_DATA (R)
 //   0x4000_1000 / 04           GPIO  LED (R/W) / SW (R)
+//   0x4000_1008 / 0C           SEG7  LO digits 3..0 / HI digits 7..4 (R/W)
+//   0x4000_1010 / 14           KBD   DATA (R, pops FIFO) / STATUS (R)
 //   0x4000_2000 .. 2014        PERF  counters (R), 0x4000_2018 PERF_CLEAR (W),
 //                                    0x4000_201C PERF_FP_OPS (R)
 //   0x4000_3000 .. 3014        MAC   CTRL (W) / A_BASE / B_BASE / LEN (R/W) /
@@ -59,6 +61,17 @@ module mmio_bus #(
     input  wire [31:0]   gpio_led,
     input  wire [31:0]   gpio_sw,
 
+    // 7-segment display
+    output wire          seg7_lo_we,
+    output wire          seg7_hi_we,
+    input  wire [31:0]   seg7_lo,
+    input  wire [31:0]   seg7_hi,
+
+    // PS/2 keyboard
+    output wire          kbd_re,
+    input  wire [31:0]   kbd_data,
+    input  wire [31:0]   kbd_status,
+
     // Performance counters
     output wire          perf_clear_we,
     input  wire [31:0]   perf_cycles,
@@ -97,6 +110,10 @@ module mmio_bus #(
     wire a_uart_rx    = sel_mmio && (off == 16'h0008);
     wire a_gpio_led   = sel_mmio && (off == 16'h1000);
     wire a_gpio_sw    = sel_mmio && (off == 16'h1004);
+    wire a_seg7_lo    = sel_mmio && (off == 16'h1008);
+    wire a_seg7_hi    = sel_mmio && (off == 16'h100C);
+    wire a_kbd_data   = sel_mmio && (off == 16'h1010);
+    wire a_kbd_stat   = sel_mmio && (off == 16'h1014);
     wire a_perf_cyc   = sel_mmio && (off == 16'h2000);
     wire a_perf_ret   = sel_mmio && (off == 16'h2004);
     wire a_perf_br    = sel_mmio && (off == 16'h2008);
@@ -121,14 +138,17 @@ module mmio_bus #(
     assign mmio_wdata    = wdata;
     assign uart_tx_we    = we && a_uart_tx;
     assign gpio_led_we   = we && a_gpio_led;
+    assign seg7_lo_we    = we && a_seg7_lo;
+    assign seg7_hi_we    = we && a_seg7_hi;
     assign perf_clear_we = we && a_perf_clr;
     assign mac_ctrl_we   = we && a_mac_ctrl;
     assign mac_a_base_we = we && a_mac_a;
     assign mac_b_base_we = we && a_mac_b;
     assign mac_len_we    = we && a_mac_len;
 
-    // Read side effect (fires once: MEM-stage instructions are never replayed)
+    // Read side effects (fire once: MEM-stage instructions are never replayed)
     assign uart_rx_re    = re && a_uart_rx;
+    assign kbd_re        = re && a_kbd_data;
 
     // ---- MMIO read mux (MEM stage, combinational) ------------------------------
     reg [31:0] mmio_rdata;
@@ -138,6 +158,10 @@ module mmio_bus #(
         if (a_uart_rx)   mmio_rdata = uart_rx_data;
         if (a_gpio_led)  mmio_rdata = gpio_led;
         if (a_gpio_sw)   mmio_rdata = gpio_sw;
+        if (a_seg7_lo)   mmio_rdata = seg7_lo;
+        if (a_seg7_hi)   mmio_rdata = seg7_hi;
+        if (a_kbd_data)  mmio_rdata = kbd_data;
+        if (a_kbd_stat)  mmio_rdata = kbd_status;
         if (a_perf_cyc)  mmio_rdata = perf_cycles;
         if (a_perf_ret)  mmio_rdata = perf_instret;
         if (a_perf_br)   mmio_rdata = perf_branches;
