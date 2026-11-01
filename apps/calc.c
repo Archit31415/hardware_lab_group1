@@ -66,3 +66,54 @@ RV_RR(hw_remu, "remu")
 RV_RR(hw_sll,  "sll")
 RV_RR(hw_srl,  "srl")
 RV_RR(hw_sra,  "sra")
+
+/* ---------------------------------------------------------------------------
+ * Cycle measurement
+ *
+ * PERF_BEGIN / PERF_END bracket the timed call with compiler barriers (so the
+ * arithmetic cannot be scheduled outside the window) and sample cycles,
+ * retired instructions and divider stalls. The counter reads themselves cost
+ * cycles and instructions; that overhead is measured once at boot on an empty
+ * window (perf_calibrate) and subtracted, so a reported figure is the cost of
+ * the operation itself. Note ADD/MUL/shifts are single-cycle pipelined
+ * instructions: their figure is software dispatch around one instruction.
+ * Only the divider (and FP32 divide / sqrt) stalls the pipeline for long.
+ * ------------------------------------------------------------------------ */
+#define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
+#define PERF_BEGIN(c, i, s)                                                  \
+    do {                                                                     \
+        COMPILER_BARRIER();                                                  \
+        (c) = PERF_CYCLES;                                                   \
+        (i) = PERF_INSTRET;                                                  \
+        (s) = PERF_STALL_DIV;                                                \
+        COMPILER_BARRIER();                                                  \
+    } while (0)
+#define PERF_END(c, i, s)                                                    \
+    do {                                                                     \
+        COMPILER_BARRIER();                                                  \
+        (c) = PERF_CYCLES - (c);                                             \
+        (i) = PERF_INSTRET - (i);                                            \
+        (s) = PERF_STALL_DIV - (s);                                          \
+        COMPILER_BARRIER();                                                  \
+    } while (0)
+
+static uint32_t ovh_cyc;                     /* empty-window cycle overhead */
+
+static uint32_t sub_sat(uint32_t v, uint32_t o)
+{
+    return v > o ? v - o : 0;
+}
+
+static void perf_calibrate(void)
+{
+    uint32_t c, i, s, c_min = 0xFFFFFFFFu;
+    int      k;
+
+    for (k = 0; k < 4; k++) {                /* min of 4: ignore cold-start misses */
+        PERF_BEGIN(c, i, s);
+        PERF_END(c, i, s);
+        if (c < c_min) c_min = c;
+    }
+    ovh_cyc = c_min;
+}
+
