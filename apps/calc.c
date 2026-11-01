@@ -849,6 +849,88 @@ static int starts_with_binop(void)
     }
 }
 
+/* Parse the line into op, a, b. Returns 0 on a syntax error. */
+static int parse_line(int *op, uint32_t *a, uint32_t *b)
+{
+    static const struct { const char *w; int op; } unary[] = {
+        { "neg", OP_NEG }, { "abs", OP_ABS }, { "sqrt", OP_SQRT },
+        { "sqr", OP_SQR }, { "inv", OP_INV }
+    };
+    unsigned i;
+
+    *b = 0;
+    if (match_word("gcd")) {
+        *op = OP_GCD;
+        return parse_operand(a) && parse_operand(b) && expect_end();
+    }
+    for (i = 0; i < sizeof(unary) / sizeof(unary[0]); i++) {
+        if (match_word(unary[i].w)) {
+            *op = unary[i].op;
+            return parse_operand(a) && expect_end();
+        }
+    }
+    skip_ws();
+    if (*p == '~') {
+        p++;
+        *op = OP_NOT;
+        return parse_operand(a) && expect_end();
+    }
+    if (starts_with_binop())
+        *a = ans;
+    else if (!parse_operand(a))
+        return 0;
+
+    skip_ws();
+    if (*p == '\0') {
+        *op = OP_VALUE;
+        return 1;
+    }
+    if (*p == '!') {
+        p++;
+        *op = OP_FACT;
+        return expect_end();
+    }
+    if ((*op = parse_binop()) == OP_NONE) {
+        err = "expected an operator";
+        return 0;
+    }
+    return parse_operand(b) && expect_end();
+}
+
+static void show_result(void)
+{
+    if (hex_view)
+        fmt_hex(shown, ans);
+    else
+        fmt_value(shown, ans, SEG_DIGITS, 'E');
+    seg_show(shown);
+}
+
+static void set_leds(int error)
+{
+    GPIO_LED = (mode == MODE_FP ? 0x8000u : 0) | (error ? 0x4000u : 0) |
+               (ovf ? 0x2000u : 0) | (note ? 0x1000u : 0) |
+               (hex_view ? 0x0800u : 0) | (ans & 0xFFu);
+}
+
+static void print_help(void)
+{
+    puts("binary : a + b  a - b  a * b  a / b  a ** b      (int and float)");
+    puts("         a % b  a & b  a | b  a ^ b  a << b  a >> b  a >>> b  gcd a b   (int)");
+    puts("unary  : neg a  abs a  sqr a  sqrt a              (int and float)");
+    puts("         ~a  a!   (int)        inv a   (float)");
+    puts("values : 42  -7  0x1F  ans  |  float: 1.5  2.5e-3  pi  inf  0x3F800000");
+    puts("chain  : start a line with an operator to use the last result (\"- 5\", \"* 2\")");
+    puts("modes  : int  float  hex  dec  clear  help");
+}
+
+static int is_cmd(const char *s, const char *c)
+{
+    return strcmp(s, c) == 0;
+}
+
+
+
 
 
 
