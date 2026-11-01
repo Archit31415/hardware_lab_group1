@@ -822,6 +822,34 @@ static uint32_t fp_op(int op, uint32_t a, uint32_t b)
 }
 
 
+/* ---------------------------------------------------------------------------
+ * Line evaluation
+ * ------------------------------------------------------------------------ */
+static int expect_end(void)
+{
+    skip_ws();
+    if (*p) {
+        err = "unexpected character";
+        return 0;
+    }
+    return 1;
+}
+
+static int starts_with_binop(void)
+{
+    skip_ws();
+    switch (*p) {
+    case '+': case '*': case '/': case '%': case '&': case '|': case '^':
+    case '<': case '>':
+        return 1;
+    case '-':
+        return p[1] == ' ';
+    default:
+        return 0;
+    }
+}
+
+
 
 
 
