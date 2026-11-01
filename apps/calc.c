@@ -1074,6 +1074,69 @@ static void process(char *s)
     set_leds(0);
 }
 
+/* ---------------------------------------------------------------------------
+ * Input: PS/2 keyboard FIFO and UART receiver, polled
+ * ------------------------------------------------------------------------ */
+static int read_key(void)
+{
+    for (;;) {
+        uint32_t k = KBD_DATA;
+        if (k & KBD_VALID)
+            return (int)(k & 0xFFu);
+        if (UART_STATUS & UART_RX_VALID)
+            return (int)(UART_RX_DATA & 0xFFu);
+    }
+}
+
+int main(void)
+{
+    char line[LINE_MAX + 1];
+    int  len = 0, last = 0;
+
+    mode     = MODE_INT;
+    ans      = 0;
+    GPIO_LED = 0;
+    perf_calibrate();
+    seg_show("CALC Int");
+    fmt_value(shown, 0, SEG_DIGITS, 'E');
+    puts("\nRV32IM + FP32 calculator (type help)");
+    printf("> ");
+
+    for (;;) {
+        int c = read_key();
+        if (c == '\n' && last == '\r') {     /* CR LF from a terminal */
+            last = c;
+            continue;
+        }
+        last = c;
+        if (c == '\r' || c == '\n') {
+            putchar('\n');
+            line[len] = '\0';
+            process(line);
+            len = 0;
+            printf("> ");
+        } else if (c == 0x08 || c == 0x7F) {
+            if (len) {
+                len--;
+                printf("\b \b");
+            }
+            line[len] = '\0';
+            if (len)
+                seg_show(line);
+            else
+                seg_show(shown);
+        } else if (c == 0x1B) {
+            len = 0;
+            printf(" (cleared)\n> ");
+            seg_show(shown);
+        } else if (c >= ' ' && c < 0x7F && len < LINE_MAX) {
+            line[len++] = (char)c;
+            line[len]   = '\0';
+            putchar(c);
+            seg_show(line);
+        }
+    }
+}
 
 
 
