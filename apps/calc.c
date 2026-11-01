@@ -929,6 +929,151 @@ static int is_cmd(const char *s, const char *c)
     return strcmp(s, c) == 0;
 }
 
+/* Cost of the one hardware instruction behind + - * / (integer ADD/SUB/MUL/DIV
+ * and the Zfinx FADD.S/FSUB.S/FMUL.S/FDIV.S). Every instruction gets its own
+ * identical straight-line probe: PERF_BEGIN, the instruction, PERF_END. A
+ * probe returns the raw cycle delta; the ADD probe is the baseline, so
+ *     hw cycles = 1 + (probe(op) - probe(ADD))
+ * i.e. the instruction's issue slot plus whatever extra time it holds the
+ * pipeline (divider iterations, FPU latency). Returns -1 for any other op. */
+#define PROBE_FN(name, insn)                                                 \
+    __attribute__((noinline)) static uint32_t name(uint32_t a, uint32_t b)   \
+    {                                                                        \
+        uint32_t c, n, st;                                                   \
+        PERF_BEGIN(c, n, st);                                                \
+        (void)insn(a, b);                                                    \
+        PERF_END(c, n, st);                                                  \
+        return c;                                                            \
+    }
+PROBE_FN(probe_add,  hw_add)
+PROBE_FN(probe_sub,  hw_sub)
+PROBE_FN(probe_mul,  hw_mul)
+PROBE_FN(probe_div,  hw_div)
+PROBE_FN(probe_fadd, fadd_s)
+PROBE_FN(probe_fsub, fsub_s)
+PROBE_FN(probe_fmul, fmul_s)
+PROBE_FN(probe_fdiv, fdiv_s)
+
+static int hw_probe(int fp, int op, uint32_t a, uint32_t b)
+{
+    uint32_t c, base;
+
+    switch (op) {
+    case OP_ADD: c = fp ? probe_fadd(a, b) : probe_add(a, b); break;
+    case OP_SUB: c = fp ? probe_fsub(a, b) : probe_sub(a, b); break;
+    case OP_MUL: c = fp ? probe_fmul(a, b) : probe_mul(a, b); break;
+    case OP_DIV: c = fp ? probe_fdiv(a, b) : probe_div(a, b); break;
+    default:     return -1;
+    }
+    base = probe_add(a, b);
+    return (int)(1u + sub_sat(c, base));
+}
+
+static void process(char *s)
+{
+    uint32_t a, b, r, cyc, ins, stall;
+    int      hw;
+    int      op;
+    char     buf[24];
+    char    *q;
+
+    for (q = s; *q; q++)                      /* case-insensitive */
+        if (*q >= 'A' && *q <= 'Z')
+            *q = (char)(*q - 'A' + 'a');
+    while (*s == ' ')
+        s++;
+    for (q = s + strlen(s); q > s && q[-1] == ' '; q--)
+        q[-1] = '\0';
+
+    err  = 0;
+    note = 0;
+    ovf  = 0;
+
+    if (!*s) {
+        show_result();
+        return;
+    }
+    if (is_cmd(s, "help") || is_cmd(s, "?")) {
+        print_help();
+        return;
+    }
+    if (is_cmd(s, "int") || is_cmd(s, "float") || is_cmd(s, "fp")) {
+        int fp = s[0] != 'i';
+        if (fp && mode == MODE_INT)
+            ans = i2f((int32_t)ans);
+        else if (!fp && mode == MODE_FP)
+            ans = (uint32_t)f2i(ans);
+        mode = fp ? MODE_FP : MODE_INT;
+        puts(fp ? "mode: float (IEEE-754 FP32)" : "mode: int (32-bit signed)");
+        seg_show(fp ? "FLOAt" : "Int");
+        set_leds(0);
+        return;
+    }
+    if (is_cmd(s, "hex") || is_cmd(s, "dec")) {
+        hex_view = s[0] == 'h';
+        puts(hex_view ? "display: hex" : "display: decimal");
+        show_result();
+        set_leds(0);
+        return;
+    }
+    if (is_cmd(s, "clear") || is_cmd(s, "c")) {
+        ans = 0;
+        puts("= 0");
+        show_result();
+        set_leds(0);
+        return;
+    }
+
+    p = s;
+    if (!parse_line(&op, &a, &b)) {
+        printf("error: %s\n", err);
+        seg_show("Err");
+        set_leds(1);
+        return;
+    }
+
+    PERF_BEGIN(cyc, ins, stall);
+    r = mode == MODE_INT ? int_op(op, a, b) : fp_op(op, a, b);
+    PERF_END(cyc, ins, stall);
+    cyc = sub_sat(cyc, ovh_cyc);
+    hw  = hw_probe(mode == MODE_FP, op, a, b);
+
+    if (err) {
+        printf("error: %s\n", err);
+        seg_show("Err");
+        set_leds(1);
+        return;
+    }
+    ans = r;
+    if (mode == MODE_INT) {
+        printf("= %d\n", (int32_t)r);
+        printf("  int32 0x%08x | %u cycles", r, cyc);
+        if (hw >= 0)
+            printf(" | hw op: %d cycle%s", hw, hw == 1 ? "" : "s");
+        putchar('\n');
+    } else {
+        fmt_value(buf, r, UART_DIGITS, 'e');
+        printf("= %s\n", buf);
+        printf("  fp32 0x%08x | %u cycles", r, cyc);
+        if (hw >= 0)
+            printf(" | hw op: %d cycle%s", hw, hw == 1 ? "" : "s");
+        putchar('\n');
+    }
+    if (note)
+        printf("  note: %s\n", note);
+    if (ovf) {
+        const char *o = "OVErFLO";
+        puts("  overflow: result does not fit in 32 bits");
+        for (q = shown; (*q++ = *o++);)
+            ;
+        seg_show(shown);
+        set_leds(0);
+        return;
+    }
+    show_result();
+    set_leds(0);
+}
+
 
 
 
