@@ -420,6 +420,65 @@ static void fmt_value(char *o, uint32_t v, int width, char ech)
     fmt_dec(o, neg, d, nd, e10, width, ech);
 }
 
+/* ---------------------------------------------------------------------------
+ * Parser
+ * ------------------------------------------------------------------------ */
+static const char *p;
+
+static int is_digit(char c) { return c >= '0' && c <= '9'; }
+static int is_alpha(char c) { return c >= 'a' && c <= 'z'; }
+
+static void skip_ws(void)
+{
+    while (*p == ' ' || *p == '\t')
+        p++;
+}
+
+/* Match a whole word (not followed by a letter) */
+static int match_word(const char *w)
+{
+    const char *q;
+    skip_ws();
+    q = p;
+    while (*w && *q == *w) {
+        q++;
+        w++;
+    }
+    if (*w || is_alpha(*q))
+        return 0;
+    p = q;
+    return 1;
+}
+
+static int hex_val(char c)
+{
+    if (is_digit(c))
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    return -1;
+}
+
+static int parse_hex(uint32_t *out)
+{
+    uint32_t v = 0;
+    int      n = 0, h;
+    while ((h = hex_val(*p)) >= 0) {
+        if (++n > 8) {
+            err = "hex number longer than 32 bits";
+            return 0;
+        }
+        v = (v << 4) | (uint32_t)h;
+        p++;
+    }
+    if (!n) {
+        err = "expected hex digits after 0x";
+        return 0;
+    }
+    *out = v;
+    return 1;
+}
+
 
 
 
