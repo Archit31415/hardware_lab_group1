@@ -278,5 +278,66 @@ static int int_len(int v)
     return (int)(put_int(b, v) - b);
 }
 
+static void fmt_dec(char *o, int neg, uint8_t *d, int nd, int e10, int width, char ech)
+{
+    int avail = width - (neg ? 1 : 0);
+    int i;
+
+    if (neg)
+        *o++ = '-';
+
+    /* fixed notation */
+    if (e10 >= 0 && e10 + 1 <= avail) {
+        round_digits(d, &nd, avail, &e10);
+        if (e10 + 1 <= avail) {
+            for (i = 0; i <= e10; i++)
+                *o++ = (char)('0' + (i < nd ? d[i] : 0));
+            if (nd > e10 + 1) {
+                *o++ = '.';
+                for (i = e10 + 1; i < nd; i++)
+                    *o++ = (char)('0' + d[i]);
+            }
+            *o = '\0';
+            return;
+        }
+    } else if (e10 < 0) {
+        int keep = avail + e10;              /* positions left after "0.00" */
+        if (keep >= 1 && (keep >= nd || keep >= 4)) {
+            round_digits(d, &nd, keep, &e10);
+            if (e10 >= 0) {                  /* rounded up to 1 */
+                *o++ = '1';
+            } else {
+                *o++ = '0';
+                *o++ = '.';
+                for (i = 0; i < -e10 - 1; i++)
+                    *o++ = '0';
+                for (i = 0; i < nd; i++)
+                    *o++ = (char)('0' + d[i]);
+            }
+            *o = '\0';
+            return;
+        }
+    }
+
+    /* scientific notation */
+    for (;;) {
+        int before = e10;
+        round_digits(d, &nd, avail - 1 - int_len(e10), &e10);
+        if (e10 == before)
+            break;
+    }
+    *o++ = (char)('0' + d[0]);
+    if (nd > 1) {
+        *o++ = '.';
+        for (i = 1; i < nd; i++)
+            *o++ = (char)('0' + d[i]);
+    }
+    *o++ = ech;
+    o    = put_int(o, e10);
+    *o   = '\0';
+}
+
+
+
 
 
