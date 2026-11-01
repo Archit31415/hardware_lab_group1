@@ -766,6 +766,62 @@ static uint32_t int_op(int op, uint32_t a, uint32_t b)
     }
 }
 
+/* Newton-Raphson y <- (y + x / y) / 2 on the FPU, from an exponent-halving
+ * first guess (< 4 % error, 5 iterations reach FP32 precision) */
+static uint32_t f32_sqrt(uint32_t x)
+{
+    uint32_t y;
+    int      i;
+    if ((x & ~FP_SIGN) == 0)
+        return x;                             /* +-0 */
+    if (x >> 31)
+        return FP_QNAN;                       /* negative */
+    if (((x >> 23) & 0xFF) == 0xFF)
+        return x;                             /* +Inf, NaN */
+    y = (x >> 1) + 0x1FBD1DF5u;
+    for (i = 0; i < 5; i++)
+        y = fmul_s(F32(0.5f), fadd_s(y, fdiv_s(x, y)));
+    return y;
+}
+
+static uint32_t fp_op(int op, uint32_t a, uint32_t b)
+{
+    switch (op) {
+    case OP_VALUE: return a;
+    case OP_ADD:  return fadd_s(a, b);
+    case OP_SUB:  return fsub_s(a, b);
+    case OP_MUL:  return fmul_s(a, b);
+    case OP_DIV:  return fdiv_s(a, b);
+    case OP_NEG:  return a ^ FP_SIGN;
+    case OP_ABS:  return a & ~FP_SIGN;
+    case OP_SQR:  return fmul_s(a, a);
+    case OP_SQRT: return f32_sqrt(a);
+    case OP_INV:  return fdiv_s(FP_ONE, a);
+    case OP_POW: {
+        int32_t  n = f2i(b);
+        uint32_t r = FP_ONE, k;
+        if ((b & ~FP_SIGN) != 0 &&            /* +-0 -> n = 0 */
+            (((b >> 23) & 0xFF) == 0xFF || i2f(n) != b || n == 0x7FFFFFFF)) {
+            err = "float power needs an integer exponent";
+            return 0;
+        }
+        k = n < 0 ? 0u - (uint32_t)n : (uint32_t)n;
+        while (k) {                           /* square and multiply */
+            if (k & 1)
+                r = fmul_s(r, a);
+            k >>= 1;
+            if (k)
+                a = fmul_s(a, a);
+        }
+        return n < 0 ? fdiv_s(FP_ONE, r) : r;
+    }
+    default:
+        err = "integer mode only (type: int)";
+        return 0;
+    }
+}
+
+
 
 
 
