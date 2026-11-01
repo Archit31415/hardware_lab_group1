@@ -204,3 +204,79 @@ static void seg_show(const char *s)
     SEG7_HI = (uint32_t)d[4] | ((uint32_t)d[5] << 8) | ((uint32_t)d[6] << 16) | ((uint32_t)d[7] << 24);
 }
 
+/* ---------------------------------------------------------------------------
+ * Number -> decimal text (shared by the 7-segment display and the UART)
+ *
+ * A value is a sign, significant digits d[0..nd-1] (d[0] != 0) and a decimal
+ * exponent e10: value = d0.d1d2... x 10^e10. Fixed notation is used when it
+ * fits in `width` digit positions (a '.' takes no position), otherwise
+ * scientific notation d.ddd E exp.
+ * ------------------------------------------------------------------------ */
+static int u32_digits(uint32_t v, uint8_t *d)
+{
+    uint8_t t[10];
+    int     n = 0, i;
+    do {                                     /* BCD conversion on the divider */
+        t[n++] = (uint8_t)hw_remu(v, 10);
+        v      = hw_divu(v, 10);
+    } while (v);
+    for (i = 0; i < n; i++)
+        d[i] = t[n - 1 - i];
+    return n;
+}
+
+static int trim_zeros(const uint8_t *d, int nd)
+{
+    while (nd > 1 && d[nd - 1] == 0)
+        nd--;
+    return nd;
+}
+
+/* Round to `keep` significant digits (half up); a carry out of d[0] turns
+ * 9.99.. into 1.0 and increments the exponent. */
+static void round_digits(uint8_t *d, int *nd, int keep, int *e10)
+{
+    int i, up;
+    if (keep < 1)
+        keep = 1;
+    if (*nd <= keep)
+        return;
+    up  = d[keep] >= 5;
+    *nd = keep;
+    for (i = keep - 1; up && i >= 0; i--) {
+        if (d[i] == 9) {
+            d[i] = 0;
+        } else {
+            d[i]++;
+            up = 0;
+        }
+    }
+    if (up) {
+        d[0] = 1;
+        (*e10)++;
+    }
+    *nd = trim_zeros(d, *nd);
+}
+
+static char *put_int(char *o, int v)
+{
+    uint8_t d[10];
+    int     n, i;
+    if (v < 0) {
+        *o++ = '-';
+        v    = -v;
+    }
+    n = u32_digits((uint32_t)v, d);
+    for (i = 0; i < n; i++)
+        *o++ = (char)('0' + d[i]);
+    return o;
+}
+
+static int int_len(int v)
+{
+    char  b[12];
+    return (int)(put_int(b, v) - b);
+}
+
+
+
