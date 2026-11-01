@@ -337,6 +337,91 @@ static void fmt_dec(char *o, int neg, uint8_t *d, int nd, int e10, int width, ch
     *o   = '\0';
 }
 
+/* 10^n as FP32 (exact for n <= 10), by binary decomposition */
+static uint32_t pow10_f32(int n)
+{
+    static const uint32_t p10[6] = {
+        0x41200000u, 0x42C80000u, 0x461C4000u,      /* 1e1 1e2 1e4  */
+        0x4CBEBC20u, 0x5A0E1BCAu, 0x749DC5AEu       /* 1e8 1e16 1e32 */
+    };
+    uint32_t r = FP_ONE;
+    int      i;
+    if (n >= 64)
+        return FP_INF;
+    for (i = 0; i < 6; i++)
+        if (n & (1 << i))
+            r = fmul_s(r, p10[i]);
+    return r;
+}
+
+/* Positive normal FP32 -> 7 significant decimal digits */
+static int f32_digits(uint32_t a, uint8_t *d, int *e10)
+{
+    int      e2 = (int)((a >> 23) & 0xFF) - 127;
+    int      e  = (e2 * 1233) >> 12;         /* floor(e2 * log10(2)) */
+    uint32_t y, m;
+
+    y = e >= 0 ? fdiv_s(a, pow10_f32(e)) : fmul_s(a, pow10_f32(-e));
+    if (y >= FP_TEN) {                       /* positive floats order as uints */
+        y = fdiv_s(y, FP_TEN);
+        e++;
+    }
+    if (y < FP_ONE) {
+        y = fmul_s(y, FP_TEN);
+        e--;
+    }
+    m = hw_divu((uint32_t)f2i(fmul_s(y, F32(1e7f))) + 5u, 10);   /* [1e6, 1e7] */
+    if (m >= 10000000u) {
+        m = 1000000u;
+        e++;
+    }
+    *e10 = e;
+    return trim_zeros(d, u32_digits(m, d));
+}
+
+static void fmt_hex(char *o, uint32_t v)
+{
+    static const char hx[] = "0123456789AbCdEF";
+    int i = 28;
+    while (i > 0 && !((v >> i) & 0xF))
+        i -= 4;
+    for (; i >= 0; i -= 4)
+        *o++ = hx[(v >> i) & 0xF];
+    *o = '\0';
+}
+
+/* Format v (in the current mode) into `width` digit positions */
+static void fmt_value(char *o, uint32_t v, int width, char ech)
+{
+    uint8_t d[12];
+    int     nd, e10, neg = (int)(v >> 31);
+
+    if (mode == MODE_INT) {
+        nd = u32_digits(neg ? 0u - v : v, d);
+        e10 = nd - 1;
+        fmt_dec(o, neg, d, trim_zeros(d, nd), e10, width, ech);
+        return;
+    }
+    v &= ~FP_SIGN;
+    if (((v >> 23) & 0xFF) == 0xFF) {
+        const char *s = (v & 0x7FFFFFu) ? "nAn" : neg ? "-Inf" : "Inf";
+        while ((*o++ = *s++))
+            ;
+        return;
+    }
+    if (((v >> 23) & 0xFF) == 0) {          /* zero (subnormals are flushed) */
+        if (neg)
+            *o++ = '-';
+        *o++ = '0';
+        *o   = '\0';
+        return;
+    }
+    nd = f32_digits(v, d, &e10);
+    fmt_dec(o, neg, d, nd, e10, width, ech);
+}
+
+
+
 
 
 
