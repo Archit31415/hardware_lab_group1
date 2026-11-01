@@ -479,6 +479,92 @@ static int parse_hex(uint32_t *out)
     return 1;
 }
 
+static int parse_int(int neg, uint32_t *out)
+{
+    uint32_t v = 0;
+    int      n = 0;
+    while (is_digit(*p)) {
+        uint32_t dg = (uint32_t)(*p++ - '0');
+        if (v > 214748364u || (v == 214748364u && dg > 8u)) {
+            err = "number does not fit in 32 bits";
+            return 0;
+        }
+        v = v * 10u + dg;
+        n++;
+    }
+    if (!n) {
+        err = "expected a number";
+        return 0;
+    }
+    if (*p == '.' || *p == 'e') {
+        err = "fractions need float mode (type: float)";
+        return 0;
+    }
+    if (v > (neg ? 0x80000000u : 0x7FFFFFFFu)) {
+        err = "number does not fit in 32 bits";
+        return 0;
+    }
+    *out = neg ? 0u - v : v;
+    return 1;
+}
+
+/* Decimal text -> FP32: up to 9 significant digits, scaled by 10^exp */
+static int parse_f32(int neg, uint32_t *out)
+{
+    uint32_t m = 0, x;
+    int      sig = 0, e10 = 0, seen = 0, dot = 0;
+
+    for (;; p++) {
+        if (is_digit(*p)) {
+            uint32_t dg = (uint32_t)(*p - '0');
+            seen = 1;
+            if (m == 0 && dg == 0) {
+                if (dot)
+                    e10--;
+            } else if (sig < 9) {
+                m = m * 10u + dg;
+                sig++;
+                if (dot)
+                    e10--;
+            } else if (!dot) {
+                e10++;
+            }
+        } else if (*p == '.' && !dot) {
+            dot = 1;
+        } else {
+            break;
+        }
+    }
+    if (!seen) {
+        err = "expected a number";
+        return 0;
+    }
+    if (*p == 'e' && (is_digit(p[1]) || ((p[1] == '-' || p[1] == '+') && is_digit(p[2])))) {
+        int eneg = 0, ev = 0;
+        p++;
+        if (*p == '-' || *p == '+')
+            eneg = *p++ == '-';
+        while (is_digit(*p)) {
+            if (ev < 1000)
+                ev = ev * 10 + (*p - '0');
+            p++;
+        }
+        e10 += eneg ? -ev : ev;
+    }
+    if (m == 0) {
+        x = 0;
+    } else {
+        x = i2f((int32_t)m);
+        if (e10 > 0)
+            x = fmul_s(x, pow10_f32(e10));
+        else if (e10 < 0)
+            x = fdiv_s(x, pow10_f32(-e10));
+    }
+    *out = neg ? x ^ FP_SIGN : x;
+    return 1;
+}
+
+
 
 
 
