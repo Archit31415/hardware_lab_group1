@@ -117,3 +117,90 @@ static void perf_calibrate(void)
     ovh_cyc = c_min;
 }
 
+/* ---------------------------------------------------------------------------
+ * Calculator state
+ * ------------------------------------------------------------------------ */
+enum { MODE_INT, MODE_FP };
+
+static int         mode;          /* MODE_INT / MODE_FP                       */
+static int         hex_view;      /* 7-segment shows the result in hex        */
+static uint32_t    ans;           /* last result: int32 or FP32 bit pattern   */
+static char        shown[24];     /* what the display shows when idle         */
+
+static const char *err;           /* error message of the current line        */
+static const char *note;          /* RISC-V edge-case note of the current op  */
+static int         ovf;           /* integer overflow in the current op       */
+
+/* ---------------------------------------------------------------------------
+ * 7-segment font and display
+ * ------------------------------------------------------------------------ */
+static const uint8_t font_digit[10] = {
+    0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F
+};
+static const uint8_t font_alpha[26] = {     /* a .. z */
+    0x77, 0x7C, 0x58, 0x5E, 0x79, 0x71, 0x3D, 0x74, 0x30, 0x1E, 0x75, 0x38, 0x37,
+    0x54, 0x5C, 0x73, 0x67, 0x50, 0x6D, 0x78, 0x1C, 0x3E, 0x2A, 0x76, 0x6E, 0x5B
+};
+
+static uint8_t glyph(char c)
+{
+    if (c >= '0' && c <= '9')
+        return font_digit[c - '0'];
+    switch (c) {                       /* upper-case shapes that differ */
+    case 'C': return 0x39;
+    case 'O': return 0x3F;
+    case 'U': return 0x3E;
+    default:  break;
+    }
+    if (c >= 'a' && c <= 'z')
+        return font_alpha[c - 'a'];
+    if (c >= 'A' && c <= 'Z')
+        return font_alpha[c - 'A'];
+    switch (c) {
+    case '-':  return 0x40;
+    case '_':  return 0x08;
+    case '=':  return 0x48;
+    case '+':  return 0x46;
+    case '*':  return 0x63;
+    case '/':  return 0x52;
+    case '\\': return 0x64;
+    case '%':  return 0x49;
+    case '&':  return 0x7B;
+    case '|':  return 0x30;
+    case '^':  return 0x23;
+    case '~':  return 0x01;
+    case '!':  return 0x82;
+    case '<':  return 0x58;
+    case '>':  return 0x4C;
+    case '(':  return 0x39;
+    case ')':  return 0x0F;
+    case '?':  return 0x53;
+    default:   return 0x00;
+    }
+}
+
+/* Right-aligned; a '.' lights the decimal point of the character before it.
+ * Strings longer than 8 positions show their last 8 (typing scrolls left). */
+static void seg_show(const char *s)
+{
+    uint8_t d[SEG_DIGITS] = { 0 };
+    int     i = (int)strlen(s) - 1;
+    int     k = 0;
+
+    while (i >= 0 && k < SEG_DIGITS) {
+        if (s[i] == '.') {
+            if (i > 0 && s[i - 1] != '.') {
+                d[k++] = glyph(s[i - 1]) | 0x80;
+                i -= 2;
+            } else {
+                d[k++] = 0x80;
+                i--;
+            }
+        } else {
+            d[k++] = glyph(s[i--]);
+        }
+    }
+    SEG7_LO = (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);
+    SEG7_HI = (uint32_t)d[4] | ((uint32_t)d[5] << 8) | ((uint32_t)d[6] << 16) | ((uint32_t)d[7] << 24);
+}
+
