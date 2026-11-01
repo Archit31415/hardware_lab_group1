@@ -611,6 +611,161 @@ static int parse_operand(uint32_t *out)
 }
 
 
+/* ---------------------------------------------------------------------------
+ * Operations
+ * ------------------------------------------------------------------------ */
+enum {
+    OP_NONE, OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_REM, OP_AND, OP_OR, OP_XOR,
+    OP_SLL, OP_SRA, OP_SRL, OP_POW, OP_GCD,
+    OP_NEG, OP_NOT, OP_ABS, OP_SQR, OP_SQRT, OP_INV, OP_FACT, OP_VALUE
+};
+
+static int parse_binop(void)
+{
+    skip_ws();
+    if (p[0] == '*' && p[1] == '*') { p += 2; return OP_POW; }
+    if (p[0] == '<' && p[1] == '<') { p += 2; return OP_SLL; }
+    if (p[0] == '>' && p[1] == '>' && p[2] == '>') { p += 3; return OP_SRL; }
+    if (p[0] == '>' && p[1] == '>') { p += 2; return OP_SRA; }
+    switch (*p) {
+    case '+': p++; return OP_ADD;
+    case '-': p++; return OP_SUB;
+    case '*': p++; return OP_MUL;
+    case '/': p++; return OP_DIV;
+    case '%': p++; return OP_REM;
+    case '&': p++; return OP_AND;
+    case '|': p++; return OP_OR;
+    case '^': p++; return OP_XOR;
+    default:  return OP_NONE;
+    }
+}
+
+static uint32_t mul_chk(uint32_t a, uint32_t b)
+{
+    uint32_t lo = hw_mul(a, b);
+    if (hw_mulh(a, b) != (uint32_t)((int32_t)lo >> 31))
+        ovf = 1;
+    return lo;
+}
+
+static uint32_t int_op(int op, uint32_t a, uint32_t b)
+{
+    int32_t  sa = (int32_t)a, sb = (int32_t)b;
+    uint32_t r;
+
+    switch (op) {
+    case OP_VALUE: return a;
+    case OP_ADD:
+        r = a + b;
+        if ((int32_t)((a ^ r) & (b ^ r)) < 0)
+            ovf = 1;
+        return r;
+    case OP_SUB:
+        r = a - b;
+        if ((int32_t)((a ^ b) & (a ^ r)) < 0)
+            ovf = 1;
+        return r;
+    case OP_MUL: return mul_chk(a, b);
+    case OP_DIV:
+        if (b == 0)
+            note = "divide by zero: RISC-V DIV returns -1 (all ones)";
+        else if (sa == INT_MIN32 && sb == -1)
+            note = "signed overflow: RISC-V DIV returns -2^31";
+        return hw_div(a, b);
+    case OP_REM:
+        if (b == 0)
+            note = "remainder by zero: RISC-V REM returns the dividend";
+        else if (sa == INT_MIN32 && sb == -1)
+            note = "signed overflow: RISC-V REM returns 0";
+        return hw_rem(a, b);
+    case OP_AND: return a & b;
+    case OP_OR:  return a | b;
+    case OP_XOR: return a ^ b;
+    case OP_SLL:
+    case OP_SRA:
+    case OP_SRL:
+        if (b > 31)
+            note = "shift amount taken from its low 5 bits (RISC-V)";
+        return op == OP_SLL ? hw_sll(a, b) : op == OP_SRA ? hw_sra(a, b) : hw_srl(a, b);
+    case OP_POW:
+        if (sb < 0) {
+            if (sa == 0) {
+                err = "0 to a negative power";
+                return 0;
+            }
+            if (sa == 1)
+                return 1;
+            if (sa == -1)
+                return (b & 1) ? 0xFFFFFFFFu : 1u;
+            return 0;                         /* |a| > 1: integer result 0 */
+        }
+        r = 1;
+        while (b) {                           /* square and multiply */
+            if (b & 1)
+                r = mul_chk(r, a);
+            b >>= 1;
+            if (b)
+                a = mul_chk(a, a);
+        }
+        return r;
+    case OP_GCD:
+        a = sa < 0 ? 0u - a : a;              /* magnitudes (2^31 allowed) */
+        b = sb < 0 ? 0u - b : b;
+        while (b) {
+            r = hw_remu(a, b);
+            a = b;
+            b = r;
+        }
+        if (a == 0x80000000u)
+            ovf = 1;
+        return a;
+    case OP_NEG:
+        if (sa == INT_MIN32)
+            ovf = 1;
+        return 0u - a;
+    case OP_NOT: return ~a;
+    case OP_ABS:
+        if (sa == INT_MIN32)
+            ovf = 1;
+        return sa < 0 ? 0u - a : a;
+    case OP_SQR: return mul_chk(a, a);
+    case OP_SQRT: {
+        uint32_t bit = 1u << 30, res = 0;
+        if (sa < 0) {
+            err = "square root of a negative number";
+            return 0;
+        }
+        while (bit > a)                       /* shift-subtract integer sqrt */
+            bit >>= 2;
+        while (bit) {
+            if (a >= res + bit) {
+                a  -= res + bit;
+                res = (res >> 1) + bit;
+            } else {
+                res >>= 1;
+            }
+            bit >>= 2;
+        }
+        return res;
+    }
+    case OP_FACT:
+        if (sa < 0) {
+            err = "factorial of a negative number";
+            return 0;
+        }
+        if (sa > 12) {
+            ovf = 1;
+            return 0;
+        }
+        for (r = 1; a > 1; a--)
+            r = hw_mul(r, a);
+        return r;
+    default:
+        err = "float mode only (type: float)";
+        return 0;
+    }
+}
+
 
 
 
