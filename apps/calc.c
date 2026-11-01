@@ -564,6 +564,53 @@ static int parse_f32(int neg, uint32_t *out)
     return 1;
 }
 
+static int parse_operand(uint32_t *out)
+{
+    int neg = 0;
+
+    skip_ws();
+    if (*p == '-') {
+        p++;
+        if (!is_digit(*p) && *p != '.') {    /* -ans, -pi, --5 */
+            uint32_t v;
+            if (!parse_operand(&v))
+                return 0;
+            *out = mode == MODE_FP ? v ^ FP_SIGN : 0u - v;
+            return 1;
+        }
+        neg = 1;
+    }
+    if (match_word("ans")) {
+        *out = ans;
+        return 1;
+    }
+    if (mode == MODE_FP && match_word("pi")) {
+        *out = F32(3.14159265f);
+        return 1;
+    }
+    if (mode == MODE_FP && match_word("inf")) {
+        *out = FP_INF;
+        return 1;
+    }
+    if (p[0] == '0' && p[1] == 'x') {
+        uint32_t v;
+        p += 2;
+        if (!parse_hex(&v))
+            return 0;
+        *out = neg ? (mode == MODE_FP ? v ^ FP_SIGN : 0u - v) : v;
+        return 1;
+    }
+    if (mode == MODE_INT) {
+        if (*p == '.') {
+            err = "fractions need float mode (type: float)";
+            return 0;
+        }
+        return parse_int(neg, out);
+    }
+    return parse_f32(neg, out);
+}
+
+
 
 
 
