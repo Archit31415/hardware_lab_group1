@@ -1089,6 +1089,9 @@ static void process(char *s)
             printf(" | hw op: %d cycle%s", hw, hw == 1 ? "" : "s");
         putchar('\n');
     }
+    /* Same window as the cycle count; parsed by the desktop app (gui/) */
+    printf("  perf: inst=%u br=%u mis=%u div=%u lu=%u\n",
+           pf.ins, pf.br, pf.mis, pf.sdiv, pf.slu);
     if (note)
         printf("  note: %s\n", note);
     if (ovf) {
