@@ -54,7 +54,7 @@ SIMARGS  := $(if $(TRACE),+TRACE) $(if $(VCD),+VCD) $(if $(MAX_CYCLES),+MAX_CYCL
 CORE_CFGS := r2_nobp r4_nobp r2_bp r4_bp
 cfg_defs   = $(if $(findstring r4,$(1)),-DTB_RADIX4) $(if $(findstring _bp,$(1)),-DTB_BPRED)
 
-.PHONY: regress sim div fpu soc fpsoc calc run test-all test-fp fp-vectors synth clean
+.PHONY: regress sim div fpu soc fpsoc calc run test-all test-fp fp-vectors synth clean nn
 .PRECIOUS: build/%.elf build/%.hex
 
 regress: sim div fpu soc fpsoc calc test-all
@@ -117,6 +117,10 @@ calc: build/sim/calc.vvp build/calc.hex
 build/sim/calc.vvp: $(RTL) $(HDRS) tb/tb_calc.v
 	@mkdir -p build/sim
 	$(IVERILOG) -o $@ $(RTL) tb/tb_calc.v
+
+# ---- neural network ML demo ---------------------------------------------------------
+nn: $(SW_VVP) build/nn_demo.hex
+	cd build/sim && vvp -n $(notdir $(SW_VVP)) +HEX=../nn_demo.hex +MAX_CYCLES=200000
 
 # ---- C programs on the SoC ---------------------------------------------------------
 $(SW_VVP): $(RTL) $(HDRS) tb/tb_rv32im_sw.v
