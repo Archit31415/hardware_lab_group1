@@ -9,14 +9,14 @@
     // ------------------------------------------------------------------------
     // Instruction encoders
     // ------------------------------------------------------------------------
-    function [31:0] enc_r;
-        input [6:0] f7; input [2:0] f3; input [4:0] rd, rs1, rs2;
-        enc_r = {f7, rs2, rs1, f3, rd, ARITHR};
-    endfunction
-
     function [31:0] enc_i;
         input [6:0] op; input [2:0] f3; input [4:0] rd, rs1; input [11:0] imm;
         enc_i = {imm, rs1, f3, rd, op};
+    endfunction
+    
+    function [31:0] enc_r;
+        input [6:0] f7; input [2:0] f3; input [4:0] rd, rs1, rs2;
+        enc_r = {f7, rs2, rs1, f3, rd, ARITHR};
     endfunction
 
     function [31:0] enc_s;
@@ -24,14 +24,14 @@
         enc_s = {imm[11:5], rs2, rs1, f3, imm[4:0], STORE};
     endfunction
 
-    function [31:0] enc_b;
-        input [2:0] f3; input [4:0] rs1, rs2; input [12:0] imm;
-        enc_b = {imm[12], imm[10:5], rs2, rs1, f3, imm[4:1], imm[11], BRANCH};
-    endfunction
-
     function [31:0] enc_u;
         input [6:0] op; input [4:0] rd; input [19:0] imm20;
         enc_u = {imm20, rd, op};
+    endfunction
+    
+    function [31:0] enc_b;
+        input [2:0] f3; input [4:0] rs1, rs2; input [12:0] imm;
+        enc_b = {imm[12], imm[10:5], rs2, rs1, f3, imm[4:1], imm[11], BRANCH};
     endfunction
 
     function [31:0] enc_j;
@@ -42,7 +42,7 @@
     // OP-FP (Zfinx: rd / rs1 / rs2 are integer registers), rm = RNE
     function [31:0] enc_fp;
         input [6:0] f7; input [4:0] rd, rs1, rs2;
-        enc_fp = {f7, rs2, rs1, 3'b000, rd, OP_FP};
+        enc_fp = {f7, rs2, rs1, 3'b000, rd, OP_FP };
     endfunction
 
     // ------------------------------------------------------------------------
@@ -71,6 +71,11 @@
         end
     endtask
 
+    function [31:0] cur_pc;
+        input dummy;
+        cur_pc = pc_idx * 4;
+    endfunction
+    
     // Expect the instruction emitted last to be followed by a retirement
     // exactly 'g' cycles later.
     task expect_gap;
@@ -79,11 +84,7 @@
             gap_exp[pc_idx-1] = g;
         end
     endtask
-
-    function [31:0] cur_pc;
-        input dummy;
-        cur_pc = pc_idx * 4;
-    endfunction
+    
 
     // R-type / I-type helpers
     task op_r;  input [6:0] f7; input [2:0] f3; input [4:0] rd, rs1, rs2;
