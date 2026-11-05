@@ -1,20 +1,25 @@
-# Build output
+# Simulation and firmware builds
 build/
-*.vvp
 *.vcd
-# FPGA / Vivado
-fpga/out/
+
+# Vivado
 .Xil/
-*.jou
-*.log
+vivado*.jou
+vivado*.log
+fpga/out/
 clockInfo.txt
 dfx_runtime.txt
-# Python & GUI binaries
-__pycache__/
-*.pyc
+tight_setup_hold_pins.txt
+
+# Desktop app builds
 gui/build/
 gui/dist/
-# Archive & OS
-archive/
+__pycache__/
+
+# Operating system files
 .DS_Store
-.venv
+__MACOSX/
+
+# Local working files
+.backup_pre_calc_fix/
+GIT/
