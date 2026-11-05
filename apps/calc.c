@@ -963,11 +963,11 @@ static int is_cmd(const char *s, const char *c)
 #define PROBE_FN(name, insn)                                                 \
     __attribute__((noinline)) static uint32_t name(uint32_t a, uint32_t b)   \
     {                                                                        \
-        uint32_t c, n, st;                                                   \
-        PERF_BEGIN(c, n, st);                                                \
+        perf_t p;                                                            \
+        PERF_BEGIN(p);                                                       \
         (void)insn(a, b);                                                    \
-        PERF_END(c, n, st);                                                  \
-        return c;                                                            \
+        PERF_END(p);                                                         \
+        return p.cyc;                                                        \
     }
 PROBE_FN(probe_add,  hw_add)
 PROBE_FN(probe_sub,  hw_sub)
@@ -995,7 +995,8 @@ static int hw_probe(int fp, int op, uint32_t a, uint32_t b)
 
 static void process(char *s)
 {
-    uint32_t a, b, r, cyc, ins, stall;
+    uint32_t a, b, r;
+    perf_t   pf;
     int      hw;
     int      op;
     char     buf[24];
@@ -1056,10 +1057,15 @@ static void process(char *s)
         return;
     }
 
-    PERF_BEGIN(cyc, ins, stall);
+    PERF_BEGIN(pf);
     r = mode == MODE_INT ? int_op(op, a, b) : fp_op(op, a, b);
-    PERF_END(cyc, ins, stall);
-    cyc = sub_sat(cyc, ovh_cyc);
+    PERF_END(pf);
+    pf.cyc  = sub_sat(pf.cyc,  ovh.cyc);
+    pf.ins  = sub_sat(pf.ins,  ovh.ins);
+    pf.br   = sub_sat(pf.br,   ovh.br);
+    pf.mis  = sub_sat(pf.mis,  ovh.mis);
+    pf.sdiv = sub_sat(pf.sdiv, ovh.sdiv);
+    pf.slu  = sub_sat(pf.slu,  ovh.slu);
     hw  = hw_probe(mode == MODE_FP, op, a, b);
 
     if (err) {
@@ -1071,14 +1077,14 @@ static void process(char *s)
     ans = r;
     if (mode == MODE_INT) {
         printf("= %d\n", (int32_t)r);
-        printf("  int32 0x%08x | %u cycles", r, cyc);
+        printf("  int32 0x%08x | %u cycles", r, pf.cyc);
         if (hw >= 0)
             printf(" | hw op: %d cycle%s", hw, hw == 1 ? "" : "s");
         putchar('\n');
     } else {
         fmt_value(buf, r, UART_DIGITS, 'e');
         printf("= %s\n", buf);
-        printf("  fp32 0x%08x | %u cycles", r, cyc);
+        printf("  fp32 0x%08x | %u cycles", r, pf.cyc);
         if (hw >= 0)
             printf(" | hw op: %d cycle%s", hw, hw == 1 ? "" : "s");
         putchar('\n');
