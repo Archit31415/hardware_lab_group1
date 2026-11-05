@@ -1,25 +1,31 @@
 # ============================================================================
 # build.tcl - Vivado non-project build of rv32im_soc_top for the Nexys A7-100T
 #
-#   vivado -mode batch -source fpga/build.tcl -tclargs <program.hex>
+#   vivado -mode batch -source fpga/build.tcl -tclargs <program.hex> [<copy.bit>]
 #
 # <program.hex> is a 4096-line $readmemh image (e.g. build/example.hex from
 # `make build/example.hex`); it is baked into the instruction BRAM.
 # Run from the repository root. Outputs go to fpga/out/.
 #
 # Top level: fpga/nexys_a7_top.v (MMCM 100 -> 25 MHz + rv32im_soc_top).
-# The bitstream keeps the name rv32im_soc_top.bit.
+# The bitstream keeps the name rv32im_soc_top.bit. With <copy.bit> (used by
+# `make bit-<name>`), it is also saved there, but only if setup and hold
+# timing are met, so a saved bitstream can be reused without rebuilding.
 # ============================================================================
+# Use up to 8 threads (Vivado's maximum; the default is 2 on Windows)
+set_param general.maxThreads 8
+
 set part   xc7a100tcsg324-1
 set top    nexys_a7_top
 set outdir [file normalize fpga/out]
 file mkdir $outdir
 
 if {[llength $argv] < 1} {
-    puts "usage: vivado -mode batch -source fpga/build.tcl -tclargs <program.hex>"
+    puts "usage: vivado -mode batch -source fpga/build.tcl -tclargs <program.hex> \[<copy.bit>\]"
     exit 1
 }
 set hex [file normalize [lindex $argv 0]]
+set copy [expr {[llength $argv] >= 2 ? [file normalize [lindex $argv 1]] : ""}]
 
 read_verilog [glob modules/*.v]
 read_verilog fpga/nexys_a7_top.v
