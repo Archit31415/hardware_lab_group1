@@ -1,0 +1,20 @@
+# Build output
+build/
+*.vvp
+*.vcd
+# FPGA / Vivado
+fpga/out/
+.Xil/
+*.jou
+*.log
+clockInfo.txt
+dfx_runtime.txt
+# Python & GUI binaries
+__pycache__/
+*.pyc
+gui/build/
+gui/dist/
+# Archive & OS
+archive/
+.DS_Store
+.venv
