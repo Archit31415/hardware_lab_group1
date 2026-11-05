@@ -43,3 +43,16 @@ report_timing_summary -file $outdir/timing_summary.rpt
 report_timing -max_paths 10 -sort_by group -file $outdir/critical_paths.rpt
 report_utilization    -file $outdir/utilization.rpt
 write_bitstream -force $outdir/rv32im_soc_top.bit
+
+set wns [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]]
+set whs [get_property SLACK [get_timing_paths -hold  -max_paths 1 -nworst 1]]
+puts "TIMING: WNS = $wns ns, WHS = $whs ns"
+if {$copy ne ""} {
+    if {$wns < 0 || $whs < 0} {
+        puts "ERROR: timing not met, $copy not written (see $outdir/timing_summary.rpt)"
+        exit 1
+    }
+    file mkdir [file dirname $copy]
+    file copy -force $outdir/rv32im_soc_top.bit $copy
+    puts "Saved $copy"
+}
