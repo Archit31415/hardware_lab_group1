@@ -71,29 +71,43 @@ RV_RR(hw_sra,  "sra")
  * Cycle measurement
  *
  * PERF_BEGIN / PERF_END bracket the timed call with compiler barriers (so the
- * arithmetic cannot be scheduled outside the window) and sample cycles,
- * retired instructions and divider stalls. The counter reads themselves cost
- * cycles and instructions; that overhead is measured once at boot on an empty
- * window (perf_calibrate) and subtracted, so a reported figure is the cost of
- * the operation itself. Note ADD/MUL/shifts are single-cycle pipelined
- * instructions: their figure is software dispatch around one instruction.
- * Only the divider (and FP32 divide / sqrt) stalls the pipeline for long.
+ * arithmetic cannot be scheduled outside the window) and sample all six
+ * performance counters: cycles, retired instructions, conditional branches,
+ * mispredictions, divider stall cycles and load-use stall cycles. The counter
+ * reads themselves cost cycles and instructions; that overhead is measured
+ * once at boot on an empty window (perf_calibrate) and subtracted from every
+ * counter, so a reported figure is the cost of the operation itself. Both
+ * macros read the counters in the same order, so every counter's window
+ * spans the same instructions.
+ * Note ADD/MUL/shifts are single-cycle pipelined instructions: their
+ * figure is software dispatch around one instruction. Only the divider (and
+ * FP32 divide / sqrt) stalls the pipeline for long.
  * ------------------------------------------------------------------------ */
+typedef struct {
+    uint32_t cyc, ins, br, mis, sdiv, slu;
+} perf_t;
+
 #define COMPILER_BARRIER() __asm__ volatile("" ::: "memory")
-#define PERF_BEGIN(c, i, s)                                                  \
+#define PERF_BEGIN(p)                                                        \
     do {                                                                     \
         COMPILER_BARRIER();                                                  \
-        (c) = PERF_CYCLES;                                                   \
-        (i) = PERF_INSTRET;                                                  \
-        (s) = PERF_STALL_DIV;                                                \
+        (p).cyc  = PERF_CYCLES;                                              \
+        (p).ins  = PERF_INSTRET;                                             \
+        (p).br   = PERF_BRANCHES;                                            \
+        (p).mis  = PERF_MISPREDS;                                            \
+        (p).sdiv = PERF_STALL_DIV;                                           \
+        (p).slu  = PERF_STALL_LU;                                            \
         COMPILER_BARRIER();                                                  \
     } while (0)
-#define PERF_END(c, i, s)                                                    \
+#define PERF_END(p)                                                          \
     do {                                                                     \
         COMPILER_BARRIER();                                                  \
-        (c) = PERF_CYCLES - (c);                                             \
-        (i) = PERF_INSTRET - (i);                                            \
-        (s) = PERF_STALL_DIV - (s);                                          \
+        (p).cyc  = PERF_CYCLES    - (p).cyc;                                 \
+        (p).ins  = PERF_INSTRET   - (p).ins;                                 \
+        (p).br   = PERF_BRANCHES  - (p).br;                                  \
+        (p).mis  = PERF_MISPREDS  - (p).mis;                                 \
+        (p).sdiv = PERF_STALL_DIV - (p).sdiv;                                \
+        (p).slu  = PERF_STALL_LU  - (p).slu;                                 \
         COMPILER_BARRIER();                                                  \
     } while (0)
 
