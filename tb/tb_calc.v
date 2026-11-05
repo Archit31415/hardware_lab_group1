@@ -1,18 +1,7 @@
 // ============================================================================
 // tb_calc.v
-// Self-checking testbench for the keyboard calculator (apps/calc.c) running
-// on rv32im_soc_top.
-//
-// Every test line is typed either on an emulated PS/2 keyboard (make / break
-// scan codes with Shift, as the Nexys A7 USB HID host sends them) or over the
-// UART, followed by Enter. After the firmware prints its next prompt, the
-// testbench checks:
-//   - the "= <value>" result line on the UART (or that an "error:" line came)
-//   - the raw 7-segment registers against the expected display text
-//   - LED[14] (error flag)
-//
-// Plusargs: +HEX=<calc.hex>  +VCD
 // ============================================================================
+
 `timescale 1ns / 1ps
 
 module tb_calc;
@@ -79,7 +68,7 @@ module tb_calc;
                     rx_byte[rx_i] = uart_tx;
                 end
                 repeat (CPB) @(posedge clk);
-                $write("%c", rx_byte);
+                $write( " %c ", rx_byte);
                 if (rx_byte == 8'h0A) begin
                     if (want_echo) begin
                         echo_line = linebuf;
@@ -289,24 +278,24 @@ module tb_calc;
             seg_now = {dut.u_seg7.hi_reg, dut.u_seg7.lo_reg};
             seg_exp = seg_expect(exp_seg);
             if (prompts == p0) begin
-                $display("\n[TB] FAIL \"%0s\": no prompt (timeout)", line);
+                $display("\n\n[TB] FAIL \"%0s\": no prompt (timeout)", line);
                 errors = errors + 1;
             end else if (echo_len !== len + 2 ||
                          (echo_line & ~({LW{1'b1}} << (8 * len))) !== line) begin
-                $display("\n[TB] FAIL \"%0s\": UART echo \"%0s\" (%0d chars) lost characters",
+                $display("\n\n[TB] FAIL \"%0s\": UART echo \"%0s\" (%0d chars) lost characters",
                          line, echo_line, echo_len - 2);
                 errors = errors + 1;
             end else if (kind == 0 && (!got_res || result !== exp_res)) begin
-                $display("\n[TB] FAIL \"%0s\": result \"%0s\", expected \"%0s\"", line, result, exp_res);
+                $display("\n\n[TB] FAIL \"%0s\": result \"%0s\", expected \"%0s\"", line, result, exp_res);
                 errors = errors + 1;
             end else if (kind == 1 && !got_err) begin
-                $display("\n[TB] FAIL \"%0s\": expected an error", line);
+                $display("\n\n[TB] FAIL \"%0s\": expected an error", line);
                 errors = errors + 1;
             end else if (seg_now !== seg_exp) begin
-                $display("\n[TB] FAIL \"%0s\": 7-seg %h, expected %h (\"%0s\")", line, seg_now, seg_exp, exp_seg);
+                $display("\n\n[TB] FAIL \"%0s\": 7-seg %h, expected %h (\"%0s\")", line, seg_now, seg_exp, exp_seg);
                 errors = errors + 1;
             end else if (led[14] !== (kind == 1)) begin
-                $display("\n[TB] FAIL \"%0s\": error LED = %b", line, led[14]);
+                $display("\n\n[TB] FAIL \"%0s\": error LED = %b", line, led[14]);
                 errors = errors + 1;
             end
         end
@@ -330,7 +319,7 @@ module tb_calc;
                     default: d = -1;
                 endcase
                 if (d < 0 || {~dp, ~seg} !== all[8*d +: 8]) begin
-                    $display("[TB] FAIL display scan: an=%b seg=%b dp=%b", an, seg, dp);
+                    $display("\n[TB] FAIL display scan: an=%b seg=%b dp=%b\n", an, seg, dp);
                     errors = errors + 1;
                     k = 64;
                 end
@@ -347,7 +336,7 @@ module tb_calc;
 
     initial begin
         if (!$value$plusargs("HEX=%s", hex_file)) begin
-            $display("[TB] ERROR: no program image, use +HEX=<file>");
+            $display("\n[TB] ERROR: no program image, use +HEX=<file>\n");
             $finish;
         end
         if ($test$plusargs("VCD")) begin
@@ -365,7 +354,7 @@ module tb_calc;
             t0 = t0 + 1;
         end
         if ({dut.u_seg7.hi_reg, dut.u_seg7.lo_reg} !== seg_expect("CALC Int")) begin
-            $display("[TB] FAIL boot display");
+            $display("\n[TB] FAIL boot display\n");
             errors = errors + 1;
         end
 
@@ -374,7 +363,7 @@ module tb_calc;
         repeat (200) @(posedge clk);
         checks = checks + 1;
         if (dut.u_kbd.wr_ptr !== 0 || dut.u_kbd.last_code !== 8'h00) begin
-            $display("[TB] FAIL bad-parity PS/2 frame was accepted");
+            $display("\n[TB] FAIL bad-parity PS/2 frame was accepted\n");
             errors = errors + 1;
         end
 
@@ -448,7 +437,7 @@ module tb_calc;
         if (errors == 0)
             $display("*** CALCULATOR TESTS PASSED ***");
         else
-            $display("*** %0d CALCULATOR TEST(S) FAILED ***", errors);
+            $display("\n*** %0d CALCULATOR TEST(S) FAILED ***\n", errors);
         $display("--------------------------------------------------------------");
         $finish;
     end
