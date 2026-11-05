@@ -128,6 +128,11 @@ build/%.elf: tests/%.c $(RT_SRC) sw/rvsys.h sw/link.ld
 	$(CC) $(CFLAGS) -o $@ $(RT_SRC) $< $(LDFLAGS)
 
 # interactive applications (not part of test-all: they wait for keyboard input)
+NN_SRCS := $(wildcard sw/mlp_*.c) $(wildcard sw/nn_*.c)
+build/nn_demo.elf: apps/nn_demo.c $(RT_SRC) sw/rvsys.h sw/link.ld $(NN_SRCS)
+	@mkdir -p build
+	$(CC) $(CFLAGS) -o $@ $(RT_SRC) $(NN_SRCS) $< $(LDFLAGS)
+
 build/%.elf: apps/%.c $(RT_SRC) sw/rvsys.h sw/link.ld
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ $(RT_SRC) $< $(LDFLAGS)
