@@ -111,24 +111,34 @@ typedef struct {
         COMPILER_BARRIER();                                                  \
     } while (0)
 
-static uint32_t ovh_cyc;                     /* empty-window cycle overhead */
+static perf_t ovh;                           /* empty-window overhead       */
 
 static uint32_t sub_sat(uint32_t v, uint32_t o)
 {
     return v > o ? v - o : 0;
 }
 
+static uint32_t min_u32(uint32_t a, uint32_t b)
+{
+    return a < b ? a : b;
+}
+
 static void perf_calibrate(void)
 {
-    uint32_t c, i, s, c_min = 0xFFFFFFFFu;
-    int      k;
+    perf_t p;
+    int    k;
 
+    ovh.cyc = ovh.ins = ovh.br = ovh.mis = ovh.sdiv = ovh.slu = 0xFFFFFFFFu;
     for (k = 0; k < 4; k++) {                /* min of 4: ignore cold-start misses */
-        PERF_BEGIN(c, i, s);
-        PERF_END(c, i, s);
-        if (c < c_min) c_min = c;
+        PERF_BEGIN(p);
+        PERF_END(p);
+        ovh.cyc  = min_u32(ovh.cyc,  p.cyc);
+        ovh.ins  = min_u32(ovh.ins,  p.ins);
+        ovh.br   = min_u32(ovh.br,   p.br);
+        ovh.mis  = min_u32(ovh.mis,  p.mis);
+        ovh.sdiv = min_u32(ovh.sdiv, p.sdiv);
+        ovh.slu  = min_u32(ovh.slu,  p.slu);
     }
-    ovh_cyc = c_min;
 }
 
 /* ---------------------------------------------------------------------------
