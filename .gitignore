@@ -11,6 +11,11 @@ clockInfo.txt
 dfx_runtime.txt
 tight_setup_hold_pins.txt
 
+#Additional
+.vscode
+.project
+.clangd
+
 # Desktop app builds
 gui/build/
 gui/dist/
@@ -23,3 +28,4 @@ __MACOSX/
 # Local working files
 .backup_pre_calc_fix/
 GIT/
+
