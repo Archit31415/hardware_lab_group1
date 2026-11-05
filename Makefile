@@ -25,6 +25,12 @@
 #                                  values, needs python3)
 #   make synth [TEST=<name>]       Yosys synth_xilinx resource estimate (program
 #                                  image baked into the I-BRAM, default: example)
+#   make bit-<name>                Vivado bitstream for apps/ or tests/<name>.c:
+#                                  fpga/out/<name>.bit, kept and only rebuilt when
+#                                  the program, RTL or fpga/ files change
+#   make program-<name>            load fpga/out/<name>.bit over USB-JTAG (builds
+#                                  it first if needed)
+#        VIVADO=<path>             ... Vivado launcher (default: vivado on PATH)
 #   make clean
 # ============================================================================
 RISCV_PREFIX ?= riscv64-elf-
@@ -184,6 +190,23 @@ synth: $(SYNTH_HEX)
 	  synth_xilinx -top rv32im_soc_top -family xc7 -flatten; stat" > /dev/null
 	@awk '/Printing statistics/{f=1} f' build/synth.log | \
 	  grep -E "^ +[0-9]+ +(LUT|FD|RAMB|RAM32|RAM64|DSP|CARRY)" | sort -u -k2
+
+# ---- FPGA bitstreams (Vivado) -------------------------------------------------------
+# One bitstream per program, cached in fpga/out/<name>.bit. fpga/build.tcl only
+# writes it when timing is met, so a cached file is always a good one.
+VIVADO    ?= vivado
+FPGA_DEPS := $(RTL) modules/rv32im_defs.vh fpga/nexys_a7_top.v fpga/nexys_a7.xdc fpga/build.tcl
+.PRECIOUS: fpga/out/%.bit
+
+bit-%: fpga/out/%.bit
+	@echo "Bitstream: $<"
+
+fpga/out/%.bit: build/%.hex $(FPGA_DEPS)
+	@mkdir -p fpga/out
+	$(VIVADO) -mode batch -nojournal -log fpga/out/$*.log -source fpga/build.tcl -tclargs $< $@
+
+program-%: fpga/out/%.bit
+	$(VIVADO) -mode batch -nojournal -log fpga/out/program.log -source fpga/program.tcl -tclargs $<
 
 clean:
 	rm -rf build
