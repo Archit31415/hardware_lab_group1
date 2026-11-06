@@ -32,7 +32,7 @@ Hardware lab course project, group 1.
 
 ## Results
 
-Measured on the board at 25 MHz, except where noted.
+Measured on the board at 25 MHz.
 
 | Metric | Value |
 |---|---|
@@ -62,8 +62,6 @@ tab.
   the accelerator. The predicted digit also appears on the rightmost 7-segment
   digit.
 
-The exe and bitstreams are generated files, so they are not in git. Build them
-first on a fresh clone.
 
 ## Build
 
