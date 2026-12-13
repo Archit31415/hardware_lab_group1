@@ -3,8 +3,11 @@
 [![Verilog](https://img.shields.io/badge/HDL-Verilog--2001-brightgreen)](./modules)
 [![ISA](https://img.shields.io/badge/ISA-RV32IM%20%2B%20Zfinx%20FP32-blue)](https://riscv.org/)
 [![FPGA](https://img.shields.io/badge/FPGA-Nexys%20A7--100T-orange)](./fpga)
+[![Demo](https://img.shields.io/badge/Demo-Video-brown)](https://drive.google.com/drive/folders/1RkgoGpPhKpUf6mTOAp_HomPblsMUi0fi)
 
 A 5-stage pipelined RISC-V processor (`RV32IM` + `Zfinx` single-precision floating point) written in Verilog-2001 and built into an SoC for the Digilent Nexys A7-100T FPGA. It includes a DMA dot-product accelerator and runs an integer/FP32 calculator and a handwritten digit classifier controlled from a desktop GUI.
+
+**Demo:** [Watch the FPGA hardware demo video](https://drive.google.com/drive/folders/1RkgoGpPhKpUf6mTOAp_HomPblsMUi0fi) showcasing the integer/FP32 calculator, handwritten digit classifier, and live CPU vs. MAC speedup on the Nexys A7-100T.
 
 ## Architecture
 
